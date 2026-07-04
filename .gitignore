@@ -1,0 +1,19 @@
+# Binaries
+/tree-warden
+/dist/
+*.exe
+*.out
+
+# Go
+*.test
+*.prof
+vendor/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Local config
+.treewarden.toml

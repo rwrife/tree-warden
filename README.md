@@ -1,0 +1,43 @@
+# tree-warden 🌲🎖️
+
+> A grumpy game-warden for the forest of git worktrees your AI agents keep planting.
+
+Run three coding agents in parallel and your repo becomes a haunted forest of `git worktree`s nobody remembers. **tree-warden** patrols that forest: every worktree with its dirty / ahead-behind / staleness status, orphan and lock warnings, and one-key safe cleanup — delivered with a warden's disapproving commentary.
+
+## Why
+
+`git worktree list` gives you paths and nothing else. Which of these six checkouts is dirty? Which branch hasn't moved in two weeks? Which one is safe to delete? tree-warden answers that at a glance.
+
+## Status
+
+🚧 Early days — see [PLAN.md](./PLAN.md) and the [milestone issues](https://github.com/rwrife/tree-warden/issues).
+
+## Planned usage
+
+```bash
+# TUI: patrol the forest
+tree-warden
+
+# Non-interactive table (scripts/CI)
+tree-warden list
+
+# Dry-run cleanup of abandoned worktrees
+tree-warden prune --dry-run
+```
+
+Verdicts: 🟢 fresh · 🟡 idling · 🔴 abandoned.
+
+## Install
+
+```bash
+go install github.com/rwrife/tree-warden/cmd/tree-warden@latest
+```
+_(available once M1 lands)_
+
+## Non-goals
+
+Not a full git client, not a branch manager, no cloud, no telemetry. It reads git locally and minds one thing: worktree hygiene.
+
+## License
+
+MIT
