@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +18,6 @@ func TestRun(t *testing.T) {
 		code int
 		out  string
 	}{
-		{"default", nil, 0, "warden reporting for duty"},
 		{"version", []string{"--version"}, 0, "tree-warden " + version},
 		{"short version", []string{"-v"}, 0, "tree-warden " + version},
 		{"bad flag", []string{"--unknown"}, 2, ""},
@@ -35,6 +36,27 @@ func TestRun(t *testing.T) {
 				t.Fatal("expected an error message")
 			}
 		})
+	}
+}
+
+func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
+	called := false
+	var out, errOut bytes.Buffer
+	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer) error {
+		called = dir == "."
+		_, err := io.WriteString(writer, "interactive patrol")
+		return err
+	})
+	if code != 0 || !called || out.String() != "interactive patrol" || errOut.Len() != 0 {
+		t.Fatalf("runWithTUI = %d, called %t, stdout %q, stderr %q", code, called, out.String(), errOut.String())
+	}
+}
+
+func TestRunReportsTUIError(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer) error { return errors.New("terminal unavailable") })
+	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
+		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
 	}
 }
 

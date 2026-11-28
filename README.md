@@ -16,12 +16,12 @@ Run three coding agents in parallel and your repo becomes a haunted forest of `g
 
 ## Usage
 
-Run `tree-warden list` inside a Git repository to show its worktrees, branches,
+Run `tree-warden` inside a Git repository for the interactive patrol, or `tree-warden list` to show its worktrees, branches,
 HEADs, dirty state, upstream counts, last-commit age and flags. A `?` status means
 the worktree could not be inspected (for example, a bare or prunable entry); `-`
 in the upstream columns means there is no upstream. Paths are quoted so whitespace
 and control characters are visible.
-The interactive view and cleanup command are planned:
+Cleanup is planned:
 
 ```bash
 # TUI: patrol the forest
@@ -33,6 +33,10 @@ tree-warden list
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
 ```
+
+In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
+`enter` to copy a quoted `cd` command for the selected worktree, and `q` to quit.
+If the clipboard is unavailable, the command is printed when the patrol exits.
 
 Verdicts: 🟢 fresh · 🟡 idling · 🔴 abandoned.
 
