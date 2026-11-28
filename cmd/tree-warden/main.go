@@ -5,11 +5,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/rwrife/tree-warden/internal/git"
+	"github.com/rwrife/tree-warden/internal/render"
 )
 
 var version = "dev"
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "list" {
+		if len(args) != 1 {
+			fmt.Fprintf(errOut, "unexpected argument to list: %s\n", args[1])
+			return 2
+		}
+		return runList(".", out, errOut)
+	}
 	flags := flag.NewFlagSet("tree-warden", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	showVersion := flags.Bool("version", false, "print version")
@@ -29,6 +39,19 @@ func run(args []string, out, errOut io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(out, "tree-warden %s\n🌲 warden reporting for duty\n", version)
+	return 0
+}
+
+func runList(dir string, out, errOut io.Writer) int {
+	worktrees, err := git.WorktreeList(dir)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 1
+	}
+	if err := render.Table(out, worktrees); err != nil {
+		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
+		return 1
+	}
 	return 0
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ func TestRun(t *testing.T) {
 		{"short version", []string{"-v"}, 0, "tree-warden " + version},
 		{"bad flag", []string{"--unknown"}, 2, ""},
 		{"bad argument", []string{"unknown"}, 2, ""},
+		{"bad list argument", []string{"list", "--unknown"}, 2, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -31,5 +33,25 @@ func TestRun(t *testing.T) {
 				t.Fatal("expected an error message")
 			}
 		})
+	}
+}
+
+func TestRunList(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command("git", "-c", "init.defaultBranch=main", "init", "-q", dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	var out, errOut bytes.Buffer
+	if code := runList(dir, &out, &errOut); code != 0 {
+		t.Fatalf("list exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "PATH") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "BRANCH") {
+		t.Fatalf("unexpected table: %s", &out)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runList(t.TempDir(), &out, &errOut); code != 1 || errOut.Len() == 0 {
+		t.Fatalf("non-repository: exit %d, error %q", code, errOut.String())
 	}
 }
