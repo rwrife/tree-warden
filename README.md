@@ -21,7 +21,7 @@ HEADs, dirty state, upstream counts, last-commit age and flags. A `?` status mea
 the worktree could not be inspected (for example, a bare or prunable entry); `-`
 in the upstream columns means there is no upstream. Paths are quoted so whitespace
 and control characters are visible.
-Cleanup is planned:
+The non-interactive cleanup command is available; TUI confirmation is planned:
 
 ```bash
 # TUI: patrol the forest
@@ -35,6 +35,12 @@ tree-warden list --idle-days 7 --abandon-days 30
 
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
+
+# Remove old, clean, synchronized worktrees
+tree-warden prune
+
+# Explicitly allow removal of dirty, unpushed, untracked, or locked worktrees
+tree-warden prune --force
 ```
 
 In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
@@ -44,6 +50,10 @@ If the clipboard is unavailable, the command is printed when the patrol exits.
 Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
 Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
 7 idle days and 30 abandon days.
+
+Pruning never removes the main worktree. It skips dirty, ahead-of-upstream, locked,
+and no-upstream worktrees unless `--force` is provided; worktrees behind upstream
+are always skipped. Use `--dry-run` to review the plan first.
 
 ## Install
 
