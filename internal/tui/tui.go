@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/rwrife/tree-warden/internal/agent"
 	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
@@ -33,6 +35,7 @@ type modelState struct {
 	dir           string
 	repositories  []string
 	worktrees     []model.Worktree
+	sourceTrees   []model.Worktree
 	selected      int
 	width         int
 	height        int
@@ -42,6 +45,7 @@ type modelState struct {
 	force         bool
 	confirmDelete bool
 	multiRepo     bool
+	groupByAgent  bool
 }
 
 func Run(root string, out io.Writer, voice persona.Voice, force bool) error {
@@ -63,6 +67,7 @@ func Run(root string, out io.Writer, voice persona.Voice, force bool) error {
 		initial.worktrees = snapshot.Worktrees
 		initial.multiRepo = true
 	}
+	initial.sourceTrees = append([]model.Worktree(nil), initial.worktrees...)
 	program := tea.NewProgram(initial, tea.WithOutput(out))
 	final, err := program.Run()
 	if err != nil {
@@ -141,6 +146,8 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 					m.worktrees = worktrees
 				}
+				m.sourceTrees = append([]model.Worktree(nil), m.worktrees...)
+				m.worktrees = orderWorktrees(m.sourceTrees, m.groupByAgent)
 				if m.selected >= len(m.worktrees) {
 					m.selected = max(0, len(m.worktrees)-1)
 				}
@@ -177,11 +184,30 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err != nil {
 				m.message = "Refresh failed: " + err.Error()
 			} else {
-				m.worktrees = worktrees
-				if m.selected >= len(worktrees) {
-					m.selected = max(0, len(worktrees)-1)
+				m.sourceTrees = append([]model.Worktree(nil), worktrees...)
+				m.worktrees = orderWorktrees(worktrees, m.groupByAgent)
+				if m.selected >= len(m.worktrees) {
+					m.selected = max(0, len(m.worktrees)-1)
 				}
 				m.message = "Refreshed"
+			}
+		case "g":
+			selectedPath := ""
+			if m.selected < len(m.worktrees) {
+				selectedPath = m.worktrees[m.selected].Path
+			}
+			m.groupByAgent = !m.groupByAgent
+			m.worktrees = orderWorktrees(m.sourceTrees, m.groupByAgent)
+			for i, wt := range m.worktrees {
+				if wt.Path == selectedPath {
+					m.selected = i
+					break
+				}
+			}
+			if m.groupByAgent {
+				m.message = "Grouped by agent"
+			} else {
+				m.message = "Grouping by path"
 			}
 		case "enter":
 			if len(m.worktrees) > 0 && m.selected < len(m.worktrees) {
@@ -222,11 +248,20 @@ func (m modelState) View() string {
 	}
 	end := min(len(m.worktrees), start+maxRows)
 	lastRepository := ""
+	lastAgent := ""
 	for i := start; i < end; i++ {
 		wt := m.worktrees[i]
 		if m.multiRepo && wt.Repository != lastRepository {
 			b.WriteString("\nRepository: " + strconv.Quote(wt.Repository) + "\n")
 			lastRepository = wt.Repository
+			lastAgent = ""
+		}
+		if m.groupByAgent {
+			label := agentLabel(wt)
+			if label != lastAgent {
+				b.WriteString("\nAgent: " + label + "\n")
+				lastAgent = label
+			}
 		}
 		branch := wt.Branch
 		if branch == "" {
@@ -280,8 +315,31 @@ func (m modelState) View() string {
 		}
 		b.WriteByte('\n')
 	}
-	b.WriteString("\n↑/↓ navigate · enter copy cd command · d remove · r refresh · q quit")
+	b.WriteString("\n↑/↓ navigate · enter copy cd command · d remove · g group by agent · r refresh · q quit")
 	return b.String()
+}
+
+func agentLabel(wt model.Worktree) string {
+	if wt.Agent == "" {
+		return agent.Unknown
+	}
+	return wt.Agent
+}
+
+func orderWorktrees(worktrees []model.Worktree, groupByAgent bool) []model.Worktree {
+	ordered := append([]model.Worktree(nil), worktrees...)
+	if groupByAgent {
+		sort.SliceStable(ordered, func(i, j int) bool {
+			if ordered[i].Repository != ordered[j].Repository {
+				return ordered[i].Repository < ordered[j].Repository
+			}
+			if agentLabel(ordered[i]) == agentLabel(ordered[j]) {
+				return ordered[i].Path < ordered[j].Path
+			}
+			return agentLabel(ordered[i]) < agentLabel(ordered[j])
+		})
+	}
+	return ordered
 }
 
 func colorVerdict(verdict string, row string) string {

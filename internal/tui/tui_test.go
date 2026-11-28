@@ -80,7 +80,7 @@ func TestDeleteConfirmationAndForce(t *testing.T) {
 	if selected < 0 {
 		t.Fatalf("linked worktree %q missing from scan (repositories %q, worktrees %+v)", linked, snapshot.Repositories, snapshot.Worktrees)
 	}
-	m := modelState{dir: root, repositories: snapshot.Repositories, worktrees: snapshot.Worktrees, selected: selected, multiRepo: true}
+	m := modelState{dir: root, repositories: snapshot.Repositories, worktrees: snapshot.Worktrees, sourceTrees: append([]model.Worktree(nil), snapshot.Worktrees...), selected: selected, multiRepo: true}
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	m = updated.(modelState)
 	if !m.confirmDelete || !strings.Contains(m.View(), "Remove") {
@@ -112,6 +112,10 @@ func TestDeleteConfirmationAndForce(t *testing.T) {
 	if _, err := os.Stat(linked); !os.IsNotExist(err) {
 		t.Fatalf("forced removal left worktree in place: %v", err)
 	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	if got := len(updated.(modelState).worktrees); got != 1 {
+		t.Fatalf("grouping after removal restored a stale worktree: %d", got)
+	}
 }
 
 func TestViewGroupsRepositoriesAndShowsAggregateCounts(t *testing.T) {
@@ -129,5 +133,29 @@ func TestViewGroupsRepositoriesAndShowsAggregateCounts(t *testing.T) {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q: %s", want, view)
 		}
+	}
+}
+
+func TestGroupByAgentToggleAndOrdering(t *testing.T) {
+	worktrees := []model.Worktree{
+		{Path: "unknown", Agent: "unknown"},
+		{Path: "cursor", Agent: "cursor"},
+	}
+	m := modelState{worktrees: worktrees, sourceTrees: append([]model.Worktree(nil), worktrees...)}
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	m = updated.(modelState)
+	if !m.groupByAgent {
+		t.Fatal("g did not enable agent grouping")
+	}
+	if m.worktrees[m.selected].Path != "unknown" {
+		t.Fatalf("grouping moved selection to %q", m.worktrees[m.selected].Path)
+	}
+	view := m.View()
+	if strings.Index(view, "Agent: cursor") > strings.Index(view, "Agent: unknown") {
+		t.Fatalf("agent groups are not sorted: %s", view)
+	}
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	if updated.(modelState).groupByAgent || updated.(modelState).worktrees[updated.(modelState).selected].Path != "unknown" {
+		t.Fatal("g did not disable agent grouping")
 	}
 }

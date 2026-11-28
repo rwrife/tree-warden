@@ -64,6 +64,7 @@ In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
 selected worktree, and `q` to quit. Pass `--force` to allow removal of dirty,
 unpushed, untracked, or locked worktrees; the main worktree is never removable.
 If the clipboard is unavailable, the command is printed when the patrol exits.
+Press `g` to toggle grouping by the inferred agent.
 
 Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
 Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
