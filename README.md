@@ -23,6 +23,8 @@ in the upstream columns means there is no upstream. Paths are quoted so whitespa
 and control characters are visible.
 With `--root`, repositories are scanned concurrently and the table is grouped by
 repository with aggregate worktree and abandoned counts.
+The table includes an agent label inferred from the branch name or an optional
+`.agent` marker file in each worktree; unknown origins are labeled `unknown`.
 The non-interactive cleanup command is available; TUI confirmation is planned:
 
 ```bash
@@ -37,6 +39,8 @@ tree-warden list --root C:\Users\you\repos
 
 # Interactive multi-repository patrol
 tree-warden --root C:\Users\you\repos
+# Group by inferred creating agent
+tree-warden list --group-by-agent
 
 # Custom staleness thresholds
 tree-warden list --idle-days 7 --abandon-days 30

@@ -196,6 +196,16 @@ func TestRunList(t *testing.T) {
 	}
 	out.Reset()
 	errOut.Reset()
+	if code := runListArgs([]string{"--group-by-agent"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "Agent: unknown") {
+		t.Fatalf("unknown agent grouping: exit %d, output %q, error %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runListArgs([]string{"--root", dir, "--group-by-agent", "--persona", "film-noir"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "Agent: unknown") || !strings.Contains(out.String(), "skipped town") || !strings.Contains(out.String(), "Repositories: 1") {
+		t.Fatalf("root agent grouping with persona: exit %d, output %q, error %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
 	if code := runListArgs([]string{"--idle-days", "1", "--abandon-days", "60"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "idling") {
 		t.Fatalf("custom scoring thresholds: exit %d, output %q, error %q", code, out.String(), errOut.String())
 	}

@@ -73,6 +73,7 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 	abandonDays := flags.Int("abandon-days", 30, "days before a clean, synchronized worktree is considered abandoned")
 	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
 	root := flags.String("root", "", "directory containing Git repositories to patrol")
+	groupByAgent := flags.Bool("group-by-agent", false, "group worktrees by inferred agent")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -93,16 +94,16 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 		return 2
 	}
 	if *root == "" {
-		return runListWithPersona(dir, *idleDays, *abandonDays, voice, out, errOut)
+		return runListWithOptions(dir, *idleDays, *abandonDays, *groupByAgent, voice, out, errOut)
 	}
-	return runListRoot(*root, *idleDays, *abandonDays, voice, out, errOut)
+	return runListRoot(*root, *idleDays, *abandonDays, *groupByAgent, voice, out, errOut)
 }
 
 func runListWithThresholds(dir string, idleDays, abandonDays int, out, errOut io.Writer) int {
-	return runListWithPersona(dir, idleDays, abandonDays, persona.Warden, out, errOut)
+	return runListWithOptions(dir, idleDays, abandonDays, false, persona.Warden, out, errOut)
 }
 
-func runListWithPersona(dir string, idleDays, abandonDays int, voice persona.Voice, out, errOut io.Writer) int {
+func runListWithOptions(dir string, idleDays, abandonDays int, groupByAgent bool, voice persona.Voice, out, errOut io.Writer) int {
 	worktrees, err := git.WorktreeList(dir)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
@@ -124,14 +125,20 @@ func runListWithPersona(dir string, idleDays, abandonDays int, voice persona.Voi
 			return 2
 		}
 	}
-	if err := render.TableWithPersona(out, worktrees, voice); err != nil {
-		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
+	var renderErr error
+	if groupByAgent {
+		renderErr = render.AgentTableWithPersona(out, worktrees, voice)
+	} else {
+		renderErr = render.TableWithPersona(out, worktrees, voice)
+	}
+	if renderErr != nil {
+		fmt.Fprintf(errOut, "write worktree list: %v\n", renderErr)
 		return 1
 	}
 	return 0
 }
 
-func runListRoot(root string, idleDays, abandonDays int, voice persona.Voice, out, errOut io.Writer) int {
+func runListRoot(root string, idleDays, abandonDays int, groupByAgent bool, voice persona.Voice, out, errOut io.Writer) int {
 	snapshot, err := forest.Scan(root, time.Now(), model.Thresholds{
 		Idle:    time.Duration(idleDays) * 24 * time.Hour,
 		Abandon: time.Duration(abandonDays) * 24 * time.Hour,
@@ -140,7 +147,7 @@ func runListRoot(root string, idleDays, abandonDays int, voice persona.Voice, ou
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
-	err = render.ForestTableWithPersona(out, snapshot, voice)
+	err = render.ForestTableWithOptions(out, snapshot, voice, groupByAgent)
 	if err != nil {
 		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
 		return 1

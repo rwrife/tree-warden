@@ -3,11 +3,13 @@ package render
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/agent"
 	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/persona"
@@ -20,7 +22,7 @@ func Table(out io.Writer, worktrees []model.Worktree) error {
 
 func TableWithPersona(out io.Writer, worktrees []model.Worktree, voice persona.Voice) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tSTATUS\tVERDICT\tAHEAD\tBEHIND\tLAST COMMIT\tCOMMENTARY\tFLAGS"); err != nil {
+	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tAGENT\tHEAD\tSTATUS\tVERDICT\tAHEAD\tBEHIND\tLAST COMMIT\tCOMMENTARY\tFLAGS"); err != nil {
 		return err
 	}
 
@@ -67,11 +69,46 @@ func TableWithPersona(out io.Writer, worktrees []model.Worktree, voice persona.V
 		if wt.Verdict != "" {
 			verdict = string(wt.Verdict)
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, head, status, verdict, ahead, behind, age(wt.LastCommit, now), voice.ForVerdict(wt.Verdict), strings.Join(flags, ",")); err != nil {
+		agentLabel := wt.Agent
+		if agentLabel == "" {
+			agentLabel = agent.Unknown
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, agentLabel, head, status, verdict, ahead, behind, age(wt.LastCommit, now), voice.ForVerdict(wt.Verdict), strings.Join(flags, ",")); err != nil {
+			return err
+		}
+
+	}
+	return w.Flush()
+}
+
+// AgentTable groups worktrees by inferred agent.
+func AgentTable(out io.Writer, worktrees []model.Worktree) error {
+	return AgentTableWithPersona(out, worktrees, persona.Warden)
+}
+
+func AgentTableWithPersona(out io.Writer, worktrees []model.Worktree, voice persona.Voice) error {
+	groups := make(map[string][]model.Worktree)
+	for _, wt := range worktrees {
+		label := wt.Agent
+		if label == "" {
+			label = agent.Unknown
+		}
+		groups[label] = append(groups[label], wt)
+	}
+	agents := make([]string, 0, len(groups))
+	for label := range groups {
+		agents = append(agents, label)
+	}
+	sort.Strings(agents)
+	for _, label := range agents {
+		if _, err := fmt.Fprintf(out, "Agent: %s\n", label); err != nil {
+			return err
+		}
+		if err := TableWithPersona(out, groups[label], voice); err != nil {
 			return err
 		}
 	}
-	return w.Flush()
+	return nil
 }
 
 // ForestTable writes grouped worktrees and aggregate verdict counts.
@@ -80,6 +117,10 @@ func ForestTable(out io.Writer, snapshot forest.Snapshot) error {
 }
 
 func ForestTableWithPersona(out io.Writer, snapshot forest.Snapshot, voice persona.Voice) error {
+	return ForestTableWithOptions(out, snapshot, voice, false)
+}
+
+func ForestTableWithOptions(out io.Writer, snapshot forest.Snapshot, voice persona.Voice, groupByAgent bool) error {
 	grouped := make(map[string][]model.Worktree, len(snapshot.Repositories))
 	for _, wt := range snapshot.Worktrees {
 		grouped[wt.Repository] = append(grouped[wt.Repository], wt)
@@ -88,7 +129,13 @@ func ForestTableWithPersona(out io.Writer, snapshot forest.Snapshot, voice perso
 		if _, err := fmt.Fprintf(out, "Repository: %s\n", strconv.Quote(repository)); err != nil {
 			return err
 		}
-		if err := TableWithPersona(out, grouped[repository], voice); err != nil {
+		var err error
+		if groupByAgent {
+			err = AgentTableWithPersona(out, grouped[repository], voice)
+		} else {
+			err = TableWithPersona(out, grouped[repository], voice)
+		}
+		if err != nil {
 			return err
 		}
 	}
