@@ -14,7 +14,7 @@ import (
 // Table writes discovered worktrees as a plain, aligned table.
 func Table(out io.Writer, worktrees []model.Worktree) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tSTATUS\tAHEAD\tBEHIND\tLAST COMMIT\tFLAGS"); err != nil {
+	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tSTATUS\tVERDICT\tAHEAD\tBEHIND\tLAST COMMIT\tFLAGS"); err != nil {
 		return err
 	}
 	now := time.Now()
@@ -56,7 +56,11 @@ func Table(out io.Writer, worktrees []model.Worktree) error {
 				ahead, behind = strconv.Itoa(wt.Ahead), strconv.Itoa(wt.Behind)
 			}
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, head, status, ahead, behind, age(wt.LastCommit, now), strings.Join(flags, ",")); err != nil {
+		verdict := string(model.Unknown)
+		if wt.Verdict != "" {
+			verdict = string(wt.Verdict)
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, head, status, verdict, ahead, behind, age(wt.LastCommit, now), strings.Join(flags, ",")); err != nil {
 			return err
 		}
 	}

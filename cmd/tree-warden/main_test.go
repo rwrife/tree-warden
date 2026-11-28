@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRun(t *testing.T) {
@@ -23,6 +24,8 @@ func TestRun(t *testing.T) {
 		{"bad flag", []string{"--unknown"}, 2, ""},
 		{"bad argument", []string{"unknown"}, 2, ""},
 		{"bad list argument", []string{"list", "--unknown"}, 2, ""},
+		{"bad scoring thresholds", []string{"list", "--idle-days", "30", "--abandon-days", "7"}, 2, ""},
+		{"overflow scoring threshold", []string{"list", "--idle-days", "7", "--abandon-days", "106752"}, 2, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -70,12 +73,27 @@ func TestRunList(t *testing.T) {
 	if code := runList(dir, &out, &errOut); code != 0 {
 		t.Fatalf("list exited %d: %s", code, &errOut)
 	}
+	if !strings.Contains(out.String(), "VERDICT") || !strings.Contains(out.String(), "unknown") {
+		t.Fatalf("expected unknown verdict for unborn worktree: %s", &out)
+	}
 	if !strings.Contains(out.String(), "PATH") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "BRANCH") {
 		t.Fatalf("unexpected table: %s", &out)
 	}
 	cmd = exec.Command("git", "-C", dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+	old := time.Now().Add(-40 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
 	if result, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v: %s", err, result)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runList(dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "abandoned") {
+		t.Fatalf("old clean worktree: exit %d, output %q, error %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runListArgs([]string{"--idle-days", "1", "--abandon-days", "60"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "idling") {
+		t.Fatalf("custom scoring thresholds: exit %d, output %q, error %q", code, out.String(), errOut.String())
 	}
 	if err := os.WriteFile(filepath.Join(dir, "untracked"), []byte("test"), 0600); err != nil {
 		t.Fatal(err)

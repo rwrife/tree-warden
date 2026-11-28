@@ -30,6 +30,9 @@ tree-warden
 # Non-interactive worktree table
 tree-warden list
 
+# Custom staleness thresholds
+tree-warden list --idle-days 7 --abandon-days 30
+
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
 ```
@@ -38,7 +41,9 @@ In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
 `enter` to copy a quoted `cd` command for the selected worktree, and `q` to quit.
 If the clipboard is unavailable, the command is printed when the patrol exits.
 
-Verdicts: 🟢 fresh · 🟡 idling · 🔴 abandoned.
+Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
+Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
+7 idle days and 30 abandon days.
 
 ## Install
 

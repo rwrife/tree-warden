@@ -13,14 +13,14 @@ import (
 func TestTable(t *testing.T) {
 	var out bytes.Buffer
 	worktrees := []model.Worktree{
-		{Path: "/main repo", Branch: "main", Head: "abc", Main: true, StatusKnown: true, Dirty: true, HasUpstream: true, Ahead: 2, Behind: 3},
+		{Path: "/main repo", Branch: "main", Head: "abc", Main: true, StatusKnown: true, Dirty: true, HasUpstream: true, Ahead: 2, Behind: 3, Verdict: model.Idling},
 		{Path: "/line\nbreak", Detached: true, Locked: true, Prunable: true},
 		{Path: "/bare", Bare: true},
 	}
 	if err := Table(&out, worktrees); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"PATH", "BRANCH", "HEAD", "STATUS", "AHEAD", "BEHIND", "LAST COMMIT", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
+	for _, want := range []string{"PATH", "BRANCH", "HEAD", "STATUS", "VERDICT", "AHEAD", "BEHIND", "LAST COMMIT", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "idling", "unknown", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("table missing %q: %s", want, &out)
 		}
