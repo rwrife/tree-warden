@@ -21,7 +21,7 @@ func TestScore(t *testing.T) {
 		{"old dirty", Worktree{StatusKnown: true, LastCommit: now.Add(-thresholds.Abandon), Dirty: true}, Idling},
 		{"old ahead", Worktree{StatusKnown: true, LastCommit: now.Add(-thresholds.Abandon), HasUpstream: true, Ahead: 1}, Idling},
 		{"recent behind", Worktree{StatusKnown: true, LastCommit: now, HasUpstream: true, Behind: 1}, Idling},
-		{"old behind", Worktree{StatusKnown: true, LastCommit: now.Add(-thresholds.Abandon), HasUpstream: true, Behind: 1}, Abandoned},
+		{"old behind", Worktree{StatusKnown: true, LastCommit: now.Add(-thresholds.Abandon), HasUpstream: true, Behind: 1}, Idling},
 		{"future commit", Worktree{StatusKnown: true, LastCommit: now.Add(time.Hour)}, Fresh},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

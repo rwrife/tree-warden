@@ -20,4 +20,5 @@ type Worktree struct {
 	Ahead          int
 	Behind         int
 	LastCommit     time.Time
+	Verdict        Verdict
 }

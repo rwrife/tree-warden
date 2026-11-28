@@ -30,11 +30,16 @@ tree-warden
 # Non-interactive worktree table
 tree-warden list
 
+# Custom staleness thresholds
+tree-warden list --idle-days 7 --abandon-days 30
+
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
 ```
 
-Verdicts: 🟢 fresh · 🟡 idling · 🔴 abandoned.
+Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
+Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
+7 idle days and 30 abandon days.
 
 ## Install
 
