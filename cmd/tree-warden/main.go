@@ -21,7 +21,7 @@ func run(args []string, out, errOut io.Writer) int {
 	return runWithTUI(args, out, errOut, tui.Run)
 }
 
-func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string, io.Writer, persona.Voice) error) int {
+func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string, io.Writer, persona.Voice, bool) error) int {
 	if len(args) > 0 && args[0] == "list" {
 		return runListArgs(args[1:], ".", out, errOut)
 	}
@@ -33,6 +33,7 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 	showVersion := flags.Bool("version", false, "print version")
 	flags.BoolVar(showVersion, "v", false, "print version")
 	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
+	force := flags.Bool("force", false, "allow removal of dirty, unpushed, untracked, or locked worktrees in the TUI")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -52,7 +53,7 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	if err := runInteractive(".", out, voice); err != nil {
+	if err := runInteractive(".", out, voice, *force); err != nil {
 		fmt.Fprintf(errOut, "run worktree patrol: %v\n", err)
 		return 1
 	}

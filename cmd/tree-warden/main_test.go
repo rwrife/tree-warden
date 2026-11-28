@@ -93,8 +93,8 @@ func TestRunPruneDryRunAndRemove(t *testing.T) {
 func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	called := false
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, voice persona.Voice) error {
-		called = dir == "." && voice == persona.Warden
+	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, voice persona.Voice, force bool) error {
+		called = dir == "." && voice == persona.Warden && !force
 		_, err := io.WriteString(writer, "interactive patrol")
 		return err
 	})
@@ -105,7 +105,7 @@ func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 
 func TestRunPassesSelectedPersonaToTUI(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runWithTUI([]string{"--persona", "park-ranger"}, &out, &errOut, func(_ string, _ io.Writer, voice persona.Voice) error {
+	code := runWithTUI([]string{"--persona", "park-ranger"}, &out, &errOut, func(_ string, _ io.Writer, voice persona.Voice, _ bool) error {
 		if voice != persona.Ranger {
 			t.Errorf("TUI persona = %q, want %q", voice, persona.Ranger)
 		}
@@ -116,9 +116,21 @@ func TestRunPassesSelectedPersonaToTUI(t *testing.T) {
 	}
 }
 
+func TestRunPassesForceToTUI(t *testing.T) {
+	called := false
+	var out, errOut bytes.Buffer
+	code := runWithTUI([]string{"--force"}, &out, &errOut, func(_ string, _ io.Writer, _ persona.Voice, force bool) error {
+		called = force
+		return nil
+	})
+	if code != 0 || !called {
+		t.Fatalf("runWithTUI = %d, force passed = %t, error %q", code, called, errOut.String())
+	}
+}
+
 func TestRunReportsTUIError(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer, persona.Voice) error { return errors.New("terminal unavailable") })
+	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer, persona.Voice, bool) error { return errors.New("terminal unavailable") })
 	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
 		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
 	}

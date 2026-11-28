@@ -29,22 +29,25 @@ const (
 )
 
 type modelState struct {
-	dir          string
-	worktrees    []model.Worktree
-	selected     int
-	width        int
-	height       int
-	message      string
-	copyFallback string
-	voice        persona.Voice
+	dir           string
+	worktrees     []model.Worktree
+	selected      int
+	width         int
+	height        int
+	message       string
+	copyFallback  string
+	voice         persona.Voice
+	force         bool
+	confirmDelete bool
 }
 
-func Run(dir string, out io.Writer, voice persona.Voice) error {
+func Run(dir string, out io.Writer, voice persona.Voice, force bool) error {
 	worktrees, err := scan(dir)
 	if err != nil {
 		return err
 	}
 	initial := modelState{dir: dir, worktrees: worktrees, voice: voice}
+	initial.force = force
 	program := tea.NewProgram(initial, tea.WithOutput(out))
 	final, err := program.Run()
 	if err != nil {
@@ -80,6 +83,36 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
+		if m.confirmDelete {
+			switch msg.String() {
+			case "n", "esc", "q", "ctrl+c":
+				m.confirmDelete = false
+				m.message = "Removal cancelled"
+			case "y", "enter":
+				m.confirmDelete = false
+				wt := m.worktrees[m.selected]
+				if err := git.RemoveWorktree(m.dir, wt.Path, m.force); err != nil {
+					m.message = err.Error()
+					break
+				}
+				if err := git.PruneMetadata(m.dir); err != nil {
+					m.message = err.Error()
+				}
+				worktrees, err := scan(m.dir)
+				if err != nil {
+					m.message = "Refresh after removal failed: " + err.Error()
+					break
+				}
+				m.worktrees = worktrees
+				if m.selected >= len(worktrees) {
+					m.selected = max(0, len(worktrees)-1)
+				}
+				if m.message == "" {
+					m.message = "Worktree removed"
+				}
+			}
+			return m, nil
+		}
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
@@ -112,6 +145,15 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, tea.Quit
 				}
 				m.message = "Copied " + command
+			}
+		case "d":
+			if len(m.worktrees) > 0 && m.selected < len(m.worktrees) {
+				if m.worktrees[m.selected].Main {
+					m.message = "The main worktree cannot be removed"
+				} else {
+					m.confirmDelete = true
+					m.message = ""
+				}
 			}
 		}
 	}
@@ -168,7 +210,15 @@ func (m modelState) View() string {
 	if m.message != "" {
 		b.WriteString("\n" + m.message + "\n")
 	}
-	b.WriteString("\n↑/↓ navigate · enter copy cd command · r refresh · q quit")
+	if m.confirmDelete && m.selected < len(m.worktrees) {
+		wt := m.worktrees[m.selected]
+		b.WriteString("\nRemove " + strconv.Quote(wt.Path) + "? [y]es / [n]o")
+		if m.force {
+			b.WriteString(" (--force may discard local work)")
+		}
+		b.WriteByte('\n')
+	}
+	b.WriteString("\n↑/↓ navigate · enter copy cd command · d remove · r refresh · q quit")
 	return b.String()
 }
 
