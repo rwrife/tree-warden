@@ -21,6 +21,8 @@ HEADs, dirty state, upstream counts, last-commit age and flags. A `?` status mea
 the worktree could not be inspected (for example, a bare or prunable entry); `-`
 in the upstream columns means there is no upstream. Paths are quoted so whitespace
 and control characters are visible.
+With `--root`, repositories are scanned concurrently and the table is grouped by
+repository with aggregate worktree and abandoned counts.
 The non-interactive cleanup command is available; TUI confirmation is planned:
 
 ```bash
@@ -29,6 +31,9 @@ tree-warden
 
 # Non-interactive worktree table
 tree-warden list
+
+# Patrol repositories beneath a directory
+tree-warden list --root C:\Users\you\repos
 
 # Custom staleness thresholds
 tree-warden list --idle-days 7 --abandon-days 30

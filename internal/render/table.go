@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/persona"
 )
@@ -22,6 +23,7 @@ func TableWithPersona(out io.Writer, worktrees []model.Worktree, voice persona.V
 	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tSTATUS\tVERDICT\tAHEAD\tBEHIND\tLAST COMMIT\tCOMMENTARY\tFLAGS"); err != nil {
 		return err
 	}
+
 	now := time.Now()
 	for _, wt := range worktrees {
 		branch := wt.Branch
@@ -70,6 +72,28 @@ func TableWithPersona(out io.Writer, worktrees []model.Worktree, voice persona.V
 		}
 	}
 	return w.Flush()
+}
+
+// ForestTable writes grouped worktrees and aggregate verdict counts.
+func ForestTable(out io.Writer, snapshot forest.Snapshot) error {
+	return ForestTableWithPersona(out, snapshot, persona.Warden)
+}
+
+func ForestTableWithPersona(out io.Writer, snapshot forest.Snapshot, voice persona.Voice) error {
+	grouped := make(map[string][]model.Worktree, len(snapshot.Repositories))
+	for _, wt := range snapshot.Worktrees {
+		grouped[wt.Repository] = append(grouped[wt.Repository], wt)
+	}
+	for _, repository := range snapshot.Repositories {
+		if _, err := fmt.Fprintf(out, "Repository: %s\n", strconv.Quote(repository)); err != nil {
+			return err
+		}
+		if err := TableWithPersona(out, grouped[repository], voice); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(out, "Repositories: %d  Worktrees: %d  Abandoned: %d\n", len(snapshot.Repositories), len(snapshot.Worktrees), snapshot.Counts[model.Abandoned])
+	return err
 }
 
 func age(commit, now time.Time) string {

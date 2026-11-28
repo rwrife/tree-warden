@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/persona"
@@ -70,6 +71,7 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 	idleDays := flags.Int("idle-days", 7, "days before a worktree is considered idling")
 	abandonDays := flags.Int("abandon-days", 30, "days before a clean, synchronized worktree is considered abandoned")
 	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
+	root := flags.String("root", "", "directory containing Git repositories to patrol")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -89,7 +91,10 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	return runListWithPersona(dir, *idleDays, *abandonDays, voice, out, errOut)
+	if *root == "" {
+		return runListWithPersona(dir, *idleDays, *abandonDays, voice, out, errOut)
+	}
+	return runListRoot(*root, *idleDays, *abandonDays, voice, out, errOut)
 }
 
 func runListWithThresholds(dir string, idleDays, abandonDays int, out, errOut io.Writer) int {
@@ -119,6 +124,27 @@ func runListWithPersona(dir string, idleDays, abandonDays int, voice persona.Voi
 		}
 	}
 	if err := render.TableWithPersona(out, worktrees, voice); err != nil {
+		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runListRoot(root string, idleDays, abandonDays int, voice persona.Voice, out, errOut io.Writer) int {
+	snapshot, err := forest.Scan(root, time.Now(), model.Thresholds{
+		Idle:    time.Duration(idleDays) * 24 * time.Hour,
+		Abandon: time.Duration(abandonDays) * 24 * time.Hour,
+	})
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 1
+	}
+	if len(snapshot.Repositories) == 1 {
+		err = render.TableWithPersona(out, snapshot.Worktrees, voice)
+	} else {
+		err = render.ForestTableWithPersona(out, snapshot, voice)
+	}
+	if err != nil {
 		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
 		return 1
 	}

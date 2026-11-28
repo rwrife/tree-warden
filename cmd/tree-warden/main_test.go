@@ -136,6 +136,27 @@ func TestRunReportsTUIError(t *testing.T) {
 	}
 }
 
+func TestRunListRootGroupsRepositories(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"first", "second"} {
+		repo := filepath.Join(root, name)
+		if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v: %s", err, out)
+		}
+		cmd := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git commit: %v: %s", err, out)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := runListArgs([]string{"--root", root, "--persona", "film-noir"}, ".", &out, &errOut); code != 0 {
+		t.Fatalf("list exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "Repository:") || !strings.Contains(out.String(), "Repositories: 2  Worktrees: 2  Abandoned: 0") || !strings.Contains(out.String(), "Fresh tracks. The case is still alive.") {
+		t.Fatalf("unexpected grouped list: %s", &out)
+	}
+}
+
 func TestRunList(t *testing.T) {
 	dir := t.TempDir()
 	cmd := exec.Command("git", "-c", "init.defaultBranch=main", "init", "-q", dir)

@@ -3,10 +3,13 @@ package render
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/persona"
 )
@@ -35,6 +38,39 @@ func TestTableUsesSelectedPersonaForDisplayOnly(t *testing.T) {
 	var out bytes.Buffer
 	wt := model.Worktree{Path: "/old", StatusKnown: true, LastCommit: time.Now(), Verdict: model.Abandoned}
 	if err := TableWithPersona(&out, []model.Worktree{wt}, persona.FilmNoir); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "skipped town") || !strings.Contains(out.String(), "abandoned") {
+		t.Fatalf("alternate commentary changed or hid verdict: %s", &out)
+	}
+}
+
+func TestForestTableGroupsRepositoriesAndPrintsAggregateCounts(t *testing.T) {
+	one, two := filepath.Join(t.TempDir(), "one"), filepath.Join(t.TempDir(), "two")
+	snapshot := forest.Snapshot{
+		Repositories: []string{one, two},
+		Worktrees: []model.Worktree{
+			{Repository: one, Path: filepath.Join(one, "main"), Main: true, Verdict: model.Abandoned},
+			{Repository: two, Path: filepath.Join(two, "main"), Main: true, Verdict: model.Fresh},
+		},
+		Counts: map[model.Verdict]int{model.Abandoned: 1, model.Fresh: 1},
+	}
+	var out bytes.Buffer
+	if err := ForestTable(&out, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Repository: " + strconv.Quote(one), "Repository: " + strconv.Quote(two), "Repositories: 2  Worktrees: 2  Abandoned: 1"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("forest table missing %q: %s", want, &out)
+		}
+	}
+}
+
+func TestForestTableUsesSelectedPersonaForDisplayOnly(t *testing.T) {
+	worktree := model.Worktree{Repository: "/repo", Path: "/repo/main", Verdict: model.Abandoned}
+	snapshot := forest.Snapshot{Repositories: []string{"/repo"}, Worktrees: []model.Worktree{worktree}}
+	var out bytes.Buffer
+	if err := ForestTableWithPersona(&out, snapshot, persona.FilmNoir); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "skipped town") || !strings.Contains(out.String(), "abandoned") {
