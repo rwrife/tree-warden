@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rwrife/tree-warden/internal/persona"
 )
 
 func TestRun(t *testing.T) {
@@ -27,6 +29,8 @@ func TestRun(t *testing.T) {
 		{"bad prune argument", []string{"prune", "--unknown"}, 2, ""},
 		{"bad scoring thresholds", []string{"list", "--idle-days", "30", "--abandon-days", "7"}, 2, ""},
 		{"overflow scoring threshold", []string{"list", "--idle-days", "7", "--abandon-days", "106752"}, 2, ""},
+		{"unknown list persona", []string{"list", "--persona", "unknown"}, 2, ""},
+		{"unknown TUI persona", []string{"--persona", "unknown"}, 2, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -89,8 +93,8 @@ func TestRunPruneDryRunAndRemove(t *testing.T) {
 func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	called := false
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer) error {
-		called = dir == "."
+	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, voice persona.Voice, force bool) error {
+		called = dir == "." && voice == persona.Warden && !force
 		_, err := io.WriteString(writer, "interactive patrol")
 		return err
 	})
@@ -99,9 +103,34 @@ func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	}
 }
 
+func TestRunPassesSelectedPersonaToTUI(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := runWithTUI([]string{"--persona", "park-ranger"}, &out, &errOut, func(_ string, _ io.Writer, voice persona.Voice, _ bool) error {
+		if voice != persona.Ranger {
+			t.Errorf("TUI persona = %q, want %q", voice, persona.Ranger)
+		}
+		return nil
+	})
+	if code != 0 {
+		t.Fatalf("runWithTUI exited %d: %s", code, &errOut)
+	}
+}
+
+func TestRunPassesForceToTUI(t *testing.T) {
+	called := false
+	var out, errOut bytes.Buffer
+	code := runWithTUI([]string{"--force"}, &out, &errOut, func(_ string, _ io.Writer, _ persona.Voice, force bool) error {
+		called = force
+		return nil
+	})
+	if code != 0 || !called {
+		t.Fatalf("runWithTUI = %d, force passed = %t, error %q", code, called, errOut.String())
+	}
+}
+
 func TestRunReportsTUIError(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer) error { return errors.New("terminal unavailable") })
+	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer, persona.Voice, bool) error { return errors.New("terminal unavailable") })
 	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
 		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
 	}
@@ -135,6 +164,11 @@ func TestRunList(t *testing.T) {
 	errOut.Reset()
 	if code := runListArgs([]string{"--idle-days", "1", "--abandon-days", "60"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "idling") {
 		t.Fatalf("custom scoring thresholds: exit %d, output %q, error %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runListArgs([]string{"--persona", "film-noir"}, dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "skipped town") {
+		t.Fatalf("film-noir commentary: exit %d, output %q, error %q", code, out.String(), errOut.String())
 	}
 	if err := os.WriteFile(filepath.Join(dir, "untracked"), []byte("test"), 0600); err != nil {
 		t.Fatal(err)

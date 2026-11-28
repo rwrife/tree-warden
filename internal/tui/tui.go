@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
+	"github.com/rwrife/tree-warden/internal/persona"
 )
 
 var (
@@ -28,21 +29,25 @@ const (
 )
 
 type modelState struct {
-	dir          string
-	worktrees    []model.Worktree
-	selected     int
-	width        int
-	height       int
-	message      string
-	copyFallback string
+	dir           string
+	worktrees     []model.Worktree
+	selected      int
+	width         int
+	height        int
+	message       string
+	copyFallback  string
+	voice         persona.Voice
+	force         bool
+	confirmDelete bool
 }
 
-func Run(dir string, out io.Writer) error {
+func Run(dir string, out io.Writer, voice persona.Voice, force bool) error {
 	worktrees, err := scan(dir)
 	if err != nil {
 		return err
 	}
-	initial := modelState{dir: dir, worktrees: worktrees}
+	initial := modelState{dir: dir, worktrees: worktrees, voice: voice}
+	initial.force = force
 	program := tea.NewProgram(initial, tea.WithOutput(out))
 	final, err := program.Run()
 	if err != nil {
@@ -78,6 +83,36 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
+		if m.confirmDelete {
+			switch msg.String() {
+			case "n", "esc", "q", "ctrl+c":
+				m.confirmDelete = false
+				m.message = "Removal cancelled"
+			case "y", "enter":
+				m.confirmDelete = false
+				wt := m.worktrees[m.selected]
+				if err := git.RemoveWorktree(m.dir, wt.Path, m.force); err != nil {
+					m.message = err.Error()
+					break
+				}
+				if err := git.PruneMetadata(m.dir); err != nil {
+					m.message = err.Error()
+				}
+				worktrees, err := scan(m.dir)
+				if err != nil {
+					m.message = "Refresh after removal failed: " + err.Error()
+					break
+				}
+				m.worktrees = worktrees
+				if m.selected >= len(worktrees) {
+					m.selected = max(0, len(worktrees)-1)
+				}
+				if m.message == "" {
+					m.message = "Worktree removed"
+				}
+			}
+			return m, nil
+		}
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
@@ -111,6 +146,15 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.message = "Copied " + command
 			}
+		case "d":
+			if len(m.worktrees) > 0 && m.selected < len(m.worktrees) {
+				if m.worktrees[m.selected].Main {
+					m.message = "The main worktree cannot be removed"
+				} else {
+					m.confirmDelete = true
+					m.message = ""
+				}
+			}
 		}
 	}
 	return m, nil
@@ -119,7 +163,7 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m modelState) View() string {
 	var b strings.Builder
 	b.WriteString(headerStyle.Render("tree-warden — forest patrol"))
-	b.WriteString("\n\nPATH\tBRANCH\tVERDICT\tSTATUS\n")
+	b.WriteString("\n\nPATH\tBRANCH\tVERDICT\tSTATUS\tCOMMENTARY\n")
 	maxRows := m.height - 5
 	if maxRows < 1 {
 		maxRows = len(m.worktrees)
@@ -146,7 +190,7 @@ func (m modelState) View() string {
 		if scored, err := model.Score(wt, time.Now(), model.Thresholds{Idle: idleDays * 24 * time.Hour, Abandon: abandonDays * 24 * time.Hour}); err == nil {
 			verdict = scored
 		}
-		row := fmt.Sprintf("%s\t%s\t%s\t%s", strconv.Quote(wt.Path), branch, verdict, status)
+		row := fmt.Sprintf("%s\t%s\t%s\t%s\t%s", strconv.Quote(wt.Path), branch, verdict, status, m.voice.ForVerdict(verdict))
 		if i == m.selected {
 			row = selectedStyle.Render(row)
 		} else {
@@ -159,14 +203,22 @@ func (m modelState) View() string {
 		b.WriteByte('\n')
 	}
 	if len(m.worktrees) == 1 && m.worktrees[0].Main {
-		b.WriteString("\nOnly the main tree stands watch. The rest of the forest is suspiciously quiet.\n")
+		b.WriteString("\n" + m.voice.Empty() + "\n")
 	} else if len(m.worktrees) == 0 {
 		b.WriteString("\nNo worktrees found. A forest with no trees — check your bearings.\n")
 	}
 	if m.message != "" {
 		b.WriteString("\n" + m.message + "\n")
 	}
-	b.WriteString("\n↑/↓ navigate · enter copy cd command · r refresh · q quit")
+	if m.confirmDelete && m.selected < len(m.worktrees) {
+		wt := m.worktrees[m.selected]
+		b.WriteString("\nRemove " + strconv.Quote(wt.Path) + "? [y]es / [n]o")
+		if m.force {
+			b.WriteString(" (--force may discard local work)")
+		}
+		b.WriteByte('\n')
+	}
+	b.WriteString("\n↑/↓ navigate · enter copy cd command · d remove · r refresh · q quit")
 	return b.String()
 }
 

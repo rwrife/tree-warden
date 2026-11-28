@@ -33,6 +33,10 @@ tree-warden list
 # Custom staleness thresholds
 tree-warden list --idle-days 7 --abandon-days 30
 
+# Choose a display voice (also works with the TUI command)
+tree-warden list --persona film-noir
+tree-warden --persona park-ranger
+
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
 
@@ -44,12 +48,17 @@ tree-warden prune --force
 ```
 
 In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
-`enter` to copy a quoted `cd` command for the selected worktree, and `q` to quit.
+`enter` to copy a quoted `cd` command, `d` then `y` to confirm removal of the
+selected worktree, and `q` to quit. Pass `--force` to allow removal of dirty,
+unpushed, untracked, or locked worktrees; the main worktree is never removable.
 If the clipboard is unavailable, the command is printed when the patrol exits.
 
 Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
 Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
 7 idle days and 30 abandon days.
+
+Personas change commentary only, not status or scoring. Available voices are
+`warden` (default), `drill-sergeant`, `park-ranger`, and `film-noir`.
 
 Pruning never removes the main worktree. It skips dirty, ahead-of-upstream, locked,
 and no-upstream worktrees unless `--force` is provided; worktrees behind upstream

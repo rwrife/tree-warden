@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rwrife/tree-warden/internal/model"
+	"github.com/rwrife/tree-warden/internal/persona"
 )
 
 func TestTable(t *testing.T) {
@@ -20,13 +21,24 @@ func TestTable(t *testing.T) {
 	if err := Table(&out, worktrees); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"PATH", "BRANCH", "HEAD", "STATUS", "VERDICT", "AHEAD", "BEHIND", "LAST COMMIT", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "idling", "unknown", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
+	for _, want := range []string{"PATH", "BRANCH", "HEAD", "STATUS", "VERDICT", "AHEAD", "BEHIND", "LAST COMMIT", "COMMENTARY", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "idling", "quiet here", "unknown", "Can't judge", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("table missing %q: %s", want, &out)
 		}
 	}
 	if lines := strings.Count(out.String(), "\n"); lines != 4 {
 		t.Fatalf("table has %d lines, want 4: %s", lines, &out)
+	}
+}
+
+func TestTableUsesSelectedPersonaForDisplayOnly(t *testing.T) {
+	var out bytes.Buffer
+	wt := model.Worktree{Path: "/old", StatusKnown: true, LastCommit: time.Now(), Verdict: model.Abandoned}
+	if err := TableWithPersona(&out, []model.Worktree{wt}, persona.FilmNoir); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "skipped town") || !strings.Contains(out.String(), "abandoned") {
+		t.Fatalf("alternate commentary changed or hid verdict: %s", &out)
 	}
 }
 
