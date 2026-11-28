@@ -1,5 +1,7 @@
 # tree-warden 🌲🎖️
 
+[![CI](https://github.com/rwrife/tree-warden/actions/workflows/ci.yml/badge.svg)](https://github.com/rwrife/tree-warden/actions/workflows/ci.yml)
+
 > A grumpy game-warden for the forest of git worktrees your AI agents keep planting.
 
 Run three coding agents in parallel and your repo becomes a haunted forest of `git worktree`s nobody remembers. **tree-warden** patrols that forest: every worktree with its dirty / ahead-behind / staleness status, orphan and lock warnings, and one-key safe cleanup — delivered with a warden's disapproving commentary.
@@ -32,7 +34,6 @@ Verdicts: 🟢 fresh · 🟡 idling · 🔴 abandoned.
 ```bash
 go install github.com/rwrife/tree-warden/cmd/tree-warden@latest
 ```
-_(available once M1 lands)_
 
 ## Non-goals
 
