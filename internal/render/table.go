@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/rwrife/tree-warden/internal/model"
 )
@@ -13,9 +14,10 @@ import (
 // Table writes discovered worktrees as a plain, aligned table.
 func Table(out io.Writer, worktrees []model.Worktree) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tFLAGS"); err != nil {
+	if _, err := fmt.Fprintln(w, "PATH\tBRANCH\tHEAD\tSTATUS\tAHEAD\tBEHIND\tLAST COMMIT\tFLAGS"); err != nil {
 		return err
 	}
+	now := time.Now()
 	for _, wt := range worktrees {
 		branch := wt.Branch
 		if branch == "" {
@@ -44,9 +46,36 @@ func Table(out io.Writer, worktrees []model.Worktree) error {
 		if len(flags) == 0 {
 			flags = append(flags, "-")
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, head, strings.Join(flags, ",")); err != nil {
+		status, ahead, behind := "?", "-", "-"
+		if wt.StatusKnown {
+			status = "clean"
+			if wt.Dirty {
+				status = "dirty"
+			}
+			if wt.HasUpstream {
+				ahead, behind = strconv.Itoa(wt.Ahead), strconv.Itoa(wt.Behind)
+			}
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", strconv.Quote(wt.Path), branch, head, status, ahead, behind, age(wt.LastCommit, now), strings.Join(flags, ",")); err != nil {
 			return err
 		}
 	}
 	return w.Flush()
+}
+
+func age(commit, now time.Time) string {
+	if commit.IsZero() {
+		return "-"
+	}
+	d := now.Sub(commit)
+	if d < time.Minute {
+		return "<1m"
+	}
+	if d < time.Hour {
+		return fmt.Sprintf("%dm", int64(d/time.Minute))
+	}
+	if d < 24*time.Hour {
+		return fmt.Sprintf("%dh", int64(d/time.Hour))
+	}
+	return fmt.Sprintf("%dd", int64(d/(24*time.Hour)))
 }
