@@ -14,13 +14,17 @@ Run three coding agents in parallel and your repo becomes a haunted forest of `g
 
 🚧 Early days — see [PLAN.md](./PLAN.md) and the [milestone issues](https://github.com/rwrife/tree-warden/issues).
 
-## Planned usage
+## Usage
+
+Run `tree-warden list` inside a Git repository to show its worktrees, branches,
+HEADs and flags. Paths are quoted so whitespace and control characters are visible.
+The interactive view and cleanup command are planned:
 
 ```bash
 # TUI: patrol the forest
 tree-warden
 
-# Non-interactive table (scripts/CI)
+# Non-interactive worktree table
 tree-warden list
 
 # Dry-run cleanup of abandoned worktrees
