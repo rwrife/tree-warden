@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -41,7 +42,7 @@ func Create(repository, branch, mainHead, directory string, now time.Time) (Resu
 	if err := os.MkdirAll(directory, 0755); err != nil {
 		return Result{}, fmt.Errorf("create archive directory: %w", err)
 	}
-	name := filepath.Base(filepath.Clean(repository)) + "-" + safeName(branch) + "-" + now.UTC().Format("20060102T150405Z") + ".bundle"
+	name := safeName(filepath.Base(filepath.Clean(repository))) + "-" + safeName(branch) + "-" + now.UTC().Format("20060102T150405Z") + ".bundle"
 	path := filepath.Join(directory, name)
 	if _, err := os.Stat(path); err == nil {
 		return Result{}, fmt.Errorf("archive already exists: %q", path)
@@ -50,7 +51,9 @@ func Create(repository, branch, mainHead, directory string, now time.Time) (Resu
 	}
 	cmd := exec.Command("git", "-C", repository, "bundle", "create", path, branchRef)
 	if output, err := cmd.CombinedOutput(); err != nil {
-		_ = os.Remove(path)
+		if cleanupErr := os.Remove(path); cleanupErr != nil && !os.IsNotExist(cleanupErr) {
+			err = errors.Join(err, fmt.Errorf("remove incomplete bundle %q: %w", path, cleanupErr))
+		}
 		return Result{}, fmt.Errorf("create bundle for %q: %w: %s", branch, err, strings.TrimSpace(string(output)))
 	}
 	return Result{Path: path}, nil
