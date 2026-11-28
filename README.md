@@ -44,7 +44,9 @@ tree-warden prune --force
 ```
 
 In the interactive patrol, use ↑/↓ (or `j`/`k`) to navigate, `r` to refresh,
-`enter` to copy a quoted `cd` command for the selected worktree, and `q` to quit.
+`enter` to copy a quoted `cd` command, `d` then `y` to confirm removal of the
+selected worktree, and `q` to quit. Pass `--force` to allow removal of dirty,
+unpushed, untracked, or locked worktrees; the main worktree is never removable.
 If the clipboard is unavailable, the command is printed when the patrol exits.
 
 Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.

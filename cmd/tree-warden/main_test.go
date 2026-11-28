@@ -89,8 +89,8 @@ func TestRunPruneDryRunAndRemove(t *testing.T) {
 func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	called := false
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer) error {
-		called = dir == "."
+	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, force bool) error {
+		called = dir == "." && !force
 		_, err := io.WriteString(writer, "interactive patrol")
 		return err
 	})
@@ -99,9 +99,21 @@ func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	}
 }
 
+func TestRunPassesForceToTUI(t *testing.T) {
+	called := false
+	var out, errOut bytes.Buffer
+	code := runWithTUI([]string{"--force"}, &out, &errOut, func(_ string, _ io.Writer, force bool) error {
+		called = force
+		return nil
+	})
+	if code != 0 || !called {
+		t.Fatalf("runWithTUI = %d, force passed = %t, error %q", code, called, errOut.String())
+	}
+}
+
 func TestRunReportsTUIError(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer) error { return errors.New("terminal unavailable") })
+	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer, bool) error { return errors.New("terminal unavailable") })
 	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
 		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
 	}
