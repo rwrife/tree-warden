@@ -11,11 +11,16 @@ import (
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/prune"
 	"github.com/rwrife/tree-warden/internal/render"
+	"github.com/rwrife/tree-warden/internal/tui"
 )
 
 var version = "dev"
 
 func run(args []string, out, errOut io.Writer) int {
+	return runWithTUI(args, out, errOut, tui.Run)
+}
+
+func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string, io.Writer) error) int {
 	if len(args) > 0 && args[0] == "list" {
 		return runListArgs(args[1:], ".", out, errOut)
 	}
@@ -40,7 +45,10 @@ func run(args []string, out, errOut io.Writer) int {
 		fmt.Fprintf(out, "tree-warden %s\n", version)
 		return 0
 	}
-	fmt.Fprintf(out, "tree-warden %s\n🌲 warden reporting for duty\n", version)
+	if err := runInteractive(".", out); err != nil {
+		fmt.Fprintf(errOut, "run worktree patrol: %v\n", err)
+		return 1
+	}
 	return 0
 }
 

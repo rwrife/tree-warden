@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,6 +83,27 @@ func TestRunPruneDryRunAndRemove(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Removing") {
 		t.Fatalf("prune did not report removal: %s", &out)
+	}
+}
+
+func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
+	called := false
+	var out, errOut bytes.Buffer
+	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer) error {
+		called = dir == "."
+		_, err := io.WriteString(writer, "interactive patrol")
+		return err
+	})
+	if code != 0 || !called || out.String() != "interactive patrol" || errOut.Len() != 0 {
+		t.Fatalf("runWithTUI = %d, called %t, stdout %q, stderr %q", code, called, out.String(), errOut.String())
+	}
+}
+
+func TestRunReportsTUIError(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer) error { return errors.New("terminal unavailable") })
+	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
+		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
 	}
 }
 
