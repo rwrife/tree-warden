@@ -35,6 +35,7 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 	flags.BoolVar(showVersion, "v", false, "print version")
 	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
 	force := flags.Bool("force", false, "allow removal of dirty, unpushed, untracked, or locked worktrees in the TUI")
+	root := flags.String("root", "", "directory containing Git repositories to patrol")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -54,7 +55,7 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	if err := runInteractive(".", out, voice, *force); err != nil {
+	if err := runInteractive(*root, out, voice, *force); err != nil {
 		fmt.Fprintf(errOut, "run worktree patrol: %v\n", err)
 		return 1
 	}
@@ -139,11 +140,7 @@ func runListRoot(root string, idleDays, abandonDays int, voice persona.Voice, ou
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
-	if len(snapshot.Repositories) == 1 {
-		err = render.TableWithPersona(out, snapshot.Worktrees, voice)
-	} else {
-		err = render.ForestTableWithPersona(out, snapshot, voice)
-	}
+	err = render.ForestTableWithPersona(out, snapshot, voice)
 	if err != nil {
 		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
 		return 1

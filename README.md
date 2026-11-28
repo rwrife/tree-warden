@@ -35,6 +35,9 @@ tree-warden list
 # Patrol repositories beneath a directory
 tree-warden list --root C:\Users\you\repos
 
+# Interactive multi-repository patrol
+tree-warden --root C:\Users\you\repos
+
 # Custom staleness thresholds
 tree-warden list --idle-days 7 --abandon-days 30
 

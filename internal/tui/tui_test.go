@@ -47,7 +47,11 @@ func TestViewEmptyWorktreeList(t *testing.T) {
 }
 
 func TestDeleteConfirmationAndForce(t *testing.T) {
-	repo := t.TempDir()
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.MkdirAll(repo, 0755); err != nil {
+		t.Fatal(err)
+	}
 	gitRun := func(dir string, args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
@@ -60,14 +64,23 @@ func TestDeleteConfirmationAndForce(t *testing.T) {
 	gitRun(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
 	linked := filepath.Join(t.TempDir(), "linked")
 	gitRun(repo, "worktree", "add", "-qb", "feature", linked)
-	worktrees, err := scan(repo)
+	snapshot, err := scanForest(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(worktrees) != 2 {
-		t.Fatalf("scan returned %d worktrees", len(worktrees))
+	if len(snapshot.Worktrees) != 2 {
+		t.Fatalf("scan returned %d worktrees", len(snapshot.Worktrees))
 	}
-	m := modelState{dir: repo, worktrees: worktrees, selected: 1}
+	selected := -1
+	for i, worktree := range snapshot.Worktrees {
+		if filepath.Clean(worktree.Path) == filepath.Clean(linked) {
+			selected = i
+		}
+	}
+	if selected < 0 {
+		t.Fatalf("linked worktree %q missing from scan (repositories %q, worktrees %+v)", linked, snapshot.Repositories, snapshot.Worktrees)
+	}
+	m := modelState{dir: root, repositories: snapshot.Repositories, worktrees: snapshot.Worktrees, selected: selected, multiRepo: true}
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	m = updated.(modelState)
 	if !m.confirmDelete || !strings.Contains(m.View(), "Remove") {
@@ -98,5 +111,23 @@ func TestDeleteConfirmationAndForce(t *testing.T) {
 	}
 	if _, err := os.Stat(linked); !os.IsNotExist(err) {
 		t.Fatalf("forced removal left worktree in place: %v", err)
+	}
+}
+
+func TestViewGroupsRepositoriesAndShowsAggregateCounts(t *testing.T) {
+	one, two := `C:\repos\one`, `C:\repos\two`
+	m := modelState{
+		multiRepo:    true,
+		repositories: []string{one, two},
+		worktrees: []model.Worktree{
+			{Repository: one, Path: `C:\repos\one`, Branch: "main", Main: true, Verdict: model.Abandoned},
+			{Repository: two, Path: `C:\repos\two`, Branch: "main", Main: true, Verdict: model.Fresh},
+		},
+	}
+	view := m.View()
+	for _, want := range []string{`Repository: "C:\\repos\\one"`, `Repository: "C:\\repos\\two"`, "Repositories: 2  Worktrees: 2  Abandoned: 1"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q: %s", want, view)
+		}
 	}
 }

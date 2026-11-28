@@ -10,6 +10,7 @@ import (
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
 	"github.com/rwrife/tree-warden/internal/persona"
@@ -30,6 +31,7 @@ const (
 
 type modelState struct {
 	dir           string
+	repositories  []string
 	worktrees     []model.Worktree
 	selected      int
 	width         int
@@ -39,20 +41,34 @@ type modelState struct {
 	voice         persona.Voice
 	force         bool
 	confirmDelete bool
+	multiRepo     bool
 }
 
-func Run(dir string, out io.Writer, voice persona.Voice, force bool) error {
-	worktrees, err := scan(dir)
-	if err != nil {
-		return err
+func Run(root string, out io.Writer, voice persona.Voice, force bool) error {
+	initial := modelState{voice: voice, force: force}
+	if root == "" {
+		initial.dir = "."
+		worktrees, err := scan(initial.dir)
+		if err != nil {
+			return err
+		}
+		initial.worktrees = worktrees
+	} else {
+		snapshot, err := scanForest(root)
+		if err != nil {
+			return err
+		}
+		initial.dir = root
+		initial.repositories = snapshot.Repositories
+		initial.worktrees = snapshot.Worktrees
+		initial.multiRepo = true
 	}
-	initial := modelState{dir: dir, worktrees: worktrees, voice: voice}
-	initial.force = force
 	program := tea.NewProgram(initial, tea.WithOutput(out))
 	final, err := program.Run()
 	if err != nil {
 		return err
 	}
+
 	if state, ok := final.(modelState); ok && state.copyFallback != "" {
 		_, err := fmt.Fprintln(out, state.copyFallback)
 		if err != nil {
@@ -60,6 +76,13 @@ func Run(dir string, out io.Writer, voice persona.Voice, force bool) error {
 		}
 	}
 	return nil
+}
+
+func scanForest(root string) (forest.Snapshot, error) {
+	return forest.Scan(root, time.Now(), model.Thresholds{
+		Idle:    idleDays * 24 * time.Hour,
+		Abandon: abandonDays * 24 * time.Hour,
+	})
 }
 
 func scan(dir string) ([]model.Worktree, error) {
@@ -91,21 +114,35 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "y", "enter":
 				m.confirmDelete = false
 				wt := m.worktrees[m.selected]
-				if err := git.RemoveWorktree(m.dir, wt.Path, m.force); err != nil {
+				repository := wt.Repository
+				if repository == "" {
+					repository = m.dir
+				}
+				if err := git.RemoveWorktree(repository, wt.Path, m.force); err != nil {
 					m.message = err.Error()
 					break
 				}
-				if err := git.PruneMetadata(m.dir); err != nil {
+				if err := git.PruneMetadata(repository); err != nil {
 					m.message = err.Error()
 				}
-				worktrees, err := scan(m.dir)
-				if err != nil {
-					m.message = "Refresh after removal failed: " + err.Error()
-					break
+				if m.multiRepo {
+					snapshot, err := scanForest(m.dir)
+					if err != nil {
+						m.message = "Refresh after removal failed: " + err.Error()
+						break
+					}
+					m.worktrees = snapshot.Worktrees
+					m.repositories = snapshot.Repositories
+				} else {
+					worktrees, err := scan(m.dir)
+					if err != nil {
+						m.message = "Refresh after removal failed: " + err.Error()
+						break
+					}
+					m.worktrees = worktrees
 				}
-				m.worktrees = worktrees
-				if m.selected >= len(worktrees) {
-					m.selected = max(0, len(worktrees)-1)
+				if m.selected >= len(m.worktrees) {
+					m.selected = max(0, len(m.worktrees)-1)
 				}
 				if m.message == "" {
 					m.message = "Worktree removed"
@@ -125,7 +162,18 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.selected++
 			}
 		case "r":
-			worktrees, err := scan(m.dir)
+			var worktrees []model.Worktree
+			var err error
+			if m.multiRepo {
+				var snapshot forest.Snapshot
+				snapshot, err = scanForest(m.dir)
+				if err == nil {
+					worktrees = snapshot.Worktrees
+					m.repositories = snapshot.Repositories
+				}
+			} else {
+				worktrees, err = scan(m.dir)
+			}
 			if err != nil {
 				m.message = "Refresh failed: " + err.Error()
 			} else {
@@ -173,8 +221,13 @@ func (m modelState) View() string {
 		start = m.selected - maxRows + 1
 	}
 	end := min(len(m.worktrees), start+maxRows)
+	lastRepository := ""
 	for i := start; i < end; i++ {
 		wt := m.worktrees[i]
+		if m.multiRepo && wt.Repository != lastRepository {
+			b.WriteString("\nRepository: " + strconv.Quote(wt.Repository) + "\n")
+			lastRepository = wt.Repository
+		}
 		branch := wt.Branch
 		if branch == "" {
 			branch = "-"
@@ -206,6 +259,15 @@ func (m modelState) View() string {
 		b.WriteString("\n" + m.voice.Empty() + "\n")
 	} else if len(m.worktrees) == 0 {
 		b.WriteString("\nNo worktrees found. A forest with no trees — check your bearings.\n")
+	}
+	if m.multiRepo {
+		abandoned := 0
+		for _, wt := range m.worktrees {
+			if wt.Verdict == model.Abandoned {
+				abandoned++
+			}
+		}
+		b.WriteString(fmt.Sprintf("\nRepositories: %d  Worktrees: %d  Abandoned: %d\n", len(m.repositories), len(m.worktrees), abandoned))
 	}
 	if m.message != "" {
 		b.WriteString("\n" + m.message + "\n")

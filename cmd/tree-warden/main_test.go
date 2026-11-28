@@ -94,7 +94,7 @@ func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	called := false
 	var out, errOut bytes.Buffer
 	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, voice persona.Voice, force bool) error {
-		called = dir == "." && voice == persona.Warden && !force
+		called = dir == "" && voice == persona.Warden && !force
 		_, err := io.WriteString(writer, "interactive patrol")
 		return err
 	})
@@ -125,6 +125,19 @@ func TestRunPassesForceToTUI(t *testing.T) {
 	})
 	if code != 0 || !called {
 		t.Fatalf("runWithTUI = %d, force passed = %t, error %q", code, called, errOut.String())
+	}
+}
+
+func TestRunPassesRootToTUI(t *testing.T) {
+	var out, errOut bytes.Buffer
+	root := t.TempDir()
+	called := false
+	code := runWithTUI([]string{"--root", root}, &out, &errOut, func(dir string, _ io.Writer, voice persona.Voice, force bool) error {
+		called = dir == root && voice == persona.Warden && !force
+		return nil
+	})
+	if code != 0 || !called {
+		t.Fatalf("runWithTUI = %d, root passed = %t, error %q", code, called, errOut.String())
 	}
 }
 
