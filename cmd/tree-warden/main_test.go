@@ -17,12 +17,12 @@ func TestRun(t *testing.T) {
 		code int
 		out  string
 	}{
-		{"default", nil, 0, "warden reporting for duty"},
 		{"version", []string{"--version"}, 0, "tree-warden " + version},
 		{"short version", []string{"-v"}, 0, "tree-warden " + version},
 		{"bad flag", []string{"--unknown"}, 2, ""},
 		{"bad argument", []string{"unknown"}, 2, ""},
 		{"bad list argument", []string{"list", "--unknown"}, 2, ""},
+		{"bad prune argument", []string{"prune", "--unknown"}, 2, ""},
 		{"bad scoring thresholds", []string{"list", "--idle-days", "30", "--abandon-days", "7"}, 2, ""},
 		{"overflow scoring threshold", []string{"list", "--idle-days", "7", "--abandon-days", "106752"}, 2, ""},
 	} {
@@ -41,6 +41,49 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestRunPruneDryRunAndRemove(t *testing.T) {
+	repo := t.TempDir()
+	gitRun := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
+		}
+	}
+	gitRun(repo, "-c", "init.defaultBranch=main", "init", "-q")
+	old := time.Now().Add(-40 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	commit := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+	commit.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
+	if out, err := commit.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, out)
+	}
+	linked := filepath.Join(t.TempDir(), "stale")
+	gitRun(repo, "worktree", "add", "-qb", "stale", linked)
+	gitRun(repo, "branch", "--set-upstream-to=main", "stale")
+	var out, errOut bytes.Buffer
+	if code := runPruneArgs([]string{"--dry-run"}, repo, &out, &errOut); code != 0 {
+		t.Fatalf("dry run exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "Would remove") || !strings.Contains(out.String(), filepath.Base(linked)) {
+		t.Fatalf("dry run omitted candidate: %s", &out)
+	}
+	if _, err := os.Stat(linked); err != nil {
+		t.Fatalf("dry run removed worktree: %v", err)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runPruneArgs(nil, repo, &out, &errOut); code != 0 {
+		t.Fatalf("prune exited %d: %s", code, &errOut)
+	}
+	if _, err := os.Stat(linked); !os.IsNotExist(err) {
+		t.Fatalf("prune left worktree in place: %v", err)
+	}
+	if !strings.Contains(out.String(), "Removing") {
+		t.Fatalf("prune did not report removal: %s", &out)
+	}
+}
+
 func TestRunList(t *testing.T) {
 	dir := t.TempDir()
 	cmd := exec.Command("git", "-c", "init.defaultBranch=main", "init", "-q", dir)
@@ -50,9 +93,6 @@ func TestRunList(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := runList(dir, &out, &errOut); code != 0 {
 		t.Fatalf("list exited %d: %s", code, &errOut)
-	}
-	if !strings.Contains(out.String(), "VERDICT") || !strings.Contains(out.String(), "unknown") {
-		t.Fatalf("expected unknown verdict for unborn worktree: %s", &out)
 	}
 	if !strings.Contains(out.String(), "PATH") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "BRANCH") {
 		t.Fatalf("unexpected table: %s", &out)

@@ -35,11 +35,21 @@ tree-warden list --idle-days 7 --abandon-days 30
 
 # Dry-run cleanup of abandoned worktrees
 tree-warden prune --dry-run
+
+# Remove old, clean, synchronized worktrees
+tree-warden prune
+
+# Explicitly allow removal of dirty, unpushed, untracked, or locked worktrees
+tree-warden prune --force
 ```
 
 Verdicts: fresh · idling · abandoned; unknown means status or commit time is unavailable.
 Dirty, ahead, or behind worktrees are not marked abandoned. Thresholds default to
 7 idle days and 30 abandon days.
+
+Pruning never removes the main worktree. It skips dirty, ahead-of-upstream, locked,
+and no-upstream worktrees unless `--force` is provided; worktrees behind upstream
+are always skipped. Use `--dry-run` to review the plan first.
 
 ## Install
 
