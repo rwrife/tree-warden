@@ -4,6 +4,7 @@ import "time"
 
 // Worktree describes an entry reported by git worktree list.
 type Worktree struct {
+	Repository     string
 	Path           string
 	Head           string
 	Branch         string

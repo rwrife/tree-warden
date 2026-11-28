@@ -94,7 +94,7 @@ func TestRunLaunchesTUIWithoutArguments(t *testing.T) {
 	called := false
 	var out, errOut bytes.Buffer
 	code := runWithTUI(nil, &out, &errOut, func(dir string, writer io.Writer, voice persona.Voice, force bool) error {
-		called = dir == "." && voice == persona.Warden && !force
+		called = dir == "" && voice == persona.Warden && !force
 		_, err := io.WriteString(writer, "interactive patrol")
 		return err
 	})
@@ -128,11 +128,45 @@ func TestRunPassesForceToTUI(t *testing.T) {
 	}
 }
 
+func TestRunPassesRootToTUI(t *testing.T) {
+	var out, errOut bytes.Buffer
+	root := t.TempDir()
+	called := false
+	code := runWithTUI([]string{"--root", root}, &out, &errOut, func(dir string, _ io.Writer, voice persona.Voice, force bool) error {
+		called = dir == root && voice == persona.Warden && !force
+		return nil
+	})
+	if code != 0 || !called {
+		t.Fatalf("runWithTUI = %d, root passed = %t, error %q", code, called, errOut.String())
+	}
+}
+
 func TestRunReportsTUIError(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := runWithTUI(nil, &out, &errOut, func(string, io.Writer, persona.Voice, bool) error { return errors.New("terminal unavailable") })
 	if code != 1 || !strings.Contains(errOut.String(), "terminal unavailable") {
 		t.Fatalf("runWithTUI = %d, error %q", code, errOut.String())
+	}
+}
+
+func TestRunListRootGroupsRepositories(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"first", "second"} {
+		repo := filepath.Join(root, name)
+		if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v: %s", err, out)
+		}
+		cmd := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git commit: %v: %s", err, out)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := runListArgs([]string{"--root", root, "--persona", "film-noir"}, ".", &out, &errOut); code != 0 {
+		t.Fatalf("list exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "Repository:") || !strings.Contains(out.String(), "Repositories: 2  Worktrees: 2  Abandoned: 0") || !strings.Contains(out.String(), "Fresh tracks. The case is still alive.") {
+		t.Fatalf("unexpected grouped list: %s", &out)
 	}
 }
 
