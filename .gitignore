@@ -20,3 +20,6 @@ vendor/
 
 # Local worktrees
 .worktrees/
+
+# Local worktrees
+.worktrees/
