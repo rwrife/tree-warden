@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
+	"github.com/rwrife/tree-warden/internal/persona"
 )
 
 var (
@@ -35,14 +36,15 @@ type modelState struct {
 	height       int
 	message      string
 	copyFallback string
+	voice        persona.Voice
 }
 
-func Run(dir string, out io.Writer) error {
+func Run(dir string, out io.Writer, voice persona.Voice) error {
 	worktrees, err := scan(dir)
 	if err != nil {
 		return err
 	}
-	initial := modelState{dir: dir, worktrees: worktrees}
+	initial := modelState{dir: dir, worktrees: worktrees, voice: voice}
 	program := tea.NewProgram(initial, tea.WithOutput(out))
 	final, err := program.Run()
 	if err != nil {
@@ -119,7 +121,7 @@ func (m modelState) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m modelState) View() string {
 	var b strings.Builder
 	b.WriteString(headerStyle.Render("tree-warden — forest patrol"))
-	b.WriteString("\n\nPATH\tBRANCH\tVERDICT\tSTATUS\n")
+	b.WriteString("\n\nPATH\tBRANCH\tVERDICT\tSTATUS\tCOMMENTARY\n")
 	maxRows := m.height - 5
 	if maxRows < 1 {
 		maxRows = len(m.worktrees)
@@ -146,7 +148,7 @@ func (m modelState) View() string {
 		if scored, err := model.Score(wt, time.Now(), model.Thresholds{Idle: idleDays * 24 * time.Hour, Abandon: abandonDays * 24 * time.Hour}); err == nil {
 			verdict = scored
 		}
-		row := fmt.Sprintf("%s\t%s\t%s\t%s", strconv.Quote(wt.Path), branch, verdict, status)
+		row := fmt.Sprintf("%s\t%s\t%s\t%s\t%s", strconv.Quote(wt.Path), branch, verdict, status, m.voice.ForVerdict(verdict))
 		if i == m.selected {
 			row = selectedStyle.Render(row)
 		} else {
@@ -159,7 +161,7 @@ func (m modelState) View() string {
 		b.WriteByte('\n')
 	}
 	if len(m.worktrees) == 1 && m.worktrees[0].Main {
-		b.WriteString("\nOnly the main tree stands watch. The rest of the forest is suspiciously quiet.\n")
+		b.WriteString("\n" + m.voice.Empty() + "\n")
 	} else if len(m.worktrees) == 0 {
 		b.WriteString("\nNo worktrees found. A forest with no trees — check your bearings.\n")
 	}

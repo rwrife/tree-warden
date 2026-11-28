@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/rwrife/tree-warden/internal/model"
+	"github.com/rwrife/tree-warden/internal/persona"
 )
 
 func TestNavigationAndQuit(t *testing.T) {
@@ -27,9 +28,9 @@ func TestNavigationAndQuit(t *testing.T) {
 }
 
 func TestViewShowsVerdictAndEmptyForestQuip(t *testing.T) {
-	m := modelState{worktrees: []model.Worktree{{Path: `C:\repo`, Branch: "main", Main: true, StatusKnown: true, LastCommit: time.Now()}}}
+	m := modelState{worktrees: []model.Worktree{{Path: `C:\repo`, Branch: "main", Main: true, StatusKnown: true, LastCommit: time.Now()}}, voice: persona.Ranger}
 	view := m.View()
-	for _, want := range []string{"fresh", "Only the main tree stands watch", "enter copy cd command", `C:\\repo`} {
+	for _, want := range []string{"fresh", "Just the old growth remains", "New growth is thriving", "enter copy cd command", `C:\\repo`} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q: %s", want, view)
 		}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
+	"github.com/rwrife/tree-warden/internal/persona"
 	"github.com/rwrife/tree-warden/internal/prune"
 	"github.com/rwrife/tree-warden/internal/render"
 	"github.com/rwrife/tree-warden/internal/tui"
@@ -20,7 +21,7 @@ func run(args []string, out, errOut io.Writer) int {
 	return runWithTUI(args, out, errOut, tui.Run)
 }
 
-func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string, io.Writer) error) int {
+func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string, io.Writer, persona.Voice) error) int {
 	if len(args) > 0 && args[0] == "list" {
 		return runListArgs(args[1:], ".", out, errOut)
 	}
@@ -31,6 +32,7 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 	flags.SetOutput(errOut)
 	showVersion := flags.Bool("version", false, "print version")
 	flags.BoolVar(showVersion, "v", false, "print version")
+	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -45,7 +47,12 @@ func runWithTUI(args []string, out, errOut io.Writer, runInteractive func(string
 		fmt.Fprintf(out, "tree-warden %s\n", version)
 		return 0
 	}
-	if err := runInteractive(".", out); err != nil {
+	voice, err := persona.Parse(*personaName)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 2
+	}
+	if err := runInteractive(".", out, voice); err != nil {
 		fmt.Fprintf(errOut, "run worktree patrol: %v\n", err)
 		return 1
 	}
@@ -61,6 +68,7 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 	flags.SetOutput(errOut)
 	idleDays := flags.Int("idle-days", 7, "days before a worktree is considered idling")
 	abandonDays := flags.Int("abandon-days", 30, "days before a clean, synchronized worktree is considered abandoned")
+	personaName := flags.String("persona", string(persona.Warden), "commentary voice: warden, drill-sergeant, park-ranger, or film-noir")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -75,10 +83,19 @@ func runListArgs(args []string, dir string, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "idle-days must be positive and less than abandon-days, which cannot exceed %d\n", maxDays())
 		return 2
 	}
-	return runListWithThresholds(dir, *idleDays, *abandonDays, out, errOut)
+	voice, err := persona.Parse(*personaName)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 2
+	}
+	return runListWithPersona(dir, *idleDays, *abandonDays, voice, out, errOut)
 }
 
 func runListWithThresholds(dir string, idleDays, abandonDays int, out, errOut io.Writer) int {
+	return runListWithPersona(dir, idleDays, abandonDays, persona.Warden, out, errOut)
+}
+
+func runListWithPersona(dir string, idleDays, abandonDays int, voice persona.Voice, out, errOut io.Writer) int {
 	worktrees, err := git.WorktreeList(dir)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
@@ -100,7 +117,7 @@ func runListWithThresholds(dir string, idleDays, abandonDays int, out, errOut io
 			return 2
 		}
 	}
-	if err := render.Table(out, worktrees); err != nil {
+	if err := render.TableWithPersona(out, worktrees, voice); err != nil {
 		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
 		return 1
 	}
