@@ -48,6 +48,13 @@ func runList(dir string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
+	for i, wt := range worktrees {
+		worktrees[i], err = git.Enrich(wt)
+		if err != nil {
+			fmt.Fprintln(errOut, err)
+			return 1
+		}
+	}
 	if err := render.Table(out, worktrees); err != nil {
 		fmt.Fprintf(errOut, "write worktree list: %v\n", err)
 		return 1

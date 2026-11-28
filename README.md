@@ -17,7 +17,10 @@ Run three coding agents in parallel and your repo becomes a haunted forest of `g
 ## Usage
 
 Run `tree-warden list` inside a Git repository to show its worktrees, branches,
-HEADs and flags. Paths are quoted so whitespace and control characters are visible.
+HEADs, dirty state, upstream counts, last-commit age and flags. A `?` status means
+the worktree could not be inspected (for example, a bare or prunable entry); `-`
+in the upstream columns means there is no upstream. Paths are quoted so whitespace
+and control characters are visible.
 The interactive view and cleanup command are planned:
 
 ```bash

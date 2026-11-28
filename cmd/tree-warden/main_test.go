@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -48,6 +50,18 @@ func TestRunList(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "PATH") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "BRANCH") {
 		t.Fatalf("unexpected table: %s", &out)
+	}
+	cmd = exec.Command("git", "-C", dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+	if result, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, result)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "untracked"), []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := runList(dir, &out, &errOut); code != 0 || !strings.Contains(out.String(), "dirty") {
+		t.Fatalf("dirty list: exit %d, output %q, error %q", code, out.String(), errOut.String())
 	}
 	out.Reset()
 	errOut.Reset()
