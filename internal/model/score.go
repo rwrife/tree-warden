@@ -30,7 +30,7 @@ func Score(wt Worktree, now time.Time, thresholds Thresholds) (Verdict, error) {
 		return Unknown, nil
 	}
 	age := now.Sub(wt.LastCommit)
-	if age >= thresholds.Abandon && !wt.Dirty && (!wt.HasUpstream || wt.Ahead == 0) {
+	if age >= thresholds.Abandon && !wt.Dirty && (!wt.HasUpstream || (wt.Ahead == 0 && wt.Behind == 0)) {
 		return Abandoned, nil
 	}
 	if age >= thresholds.Idle || (wt.HasUpstream && wt.Behind > 0) {
