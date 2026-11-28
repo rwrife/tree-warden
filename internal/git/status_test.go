@@ -48,6 +48,15 @@ func TestEnrich(t *testing.T) {
 	if !got.StatusKnown || got.Dirty || got.HasUpstream || got.LastCommit.IsZero() {
 		t.Fatalf("clean worktree: %#v", got)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".agent"), []byte("test-agent\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got = check(read()); got.Agent != "test-agent" {
+		t.Fatalf("marker agent = %q, want test-agent", got.Agent)
+	}
+	if err := os.Remove(filepath.Join(dir, ".agent")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "untracked"), []byte("test"), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/agent"
 	"github.com/rwrife/tree-warden/internal/model"
 )
 
@@ -19,8 +20,14 @@ func Enrich(wt model.Worktree) (model.Worktree, error) {
 	wt.Ahead, wt.Behind = 0, 0
 	wt.LastCommit = time.Time{}
 	if wt.Bare || wt.Prunable {
+		wt.Agent = agent.FromBranch(wt.Branch)
 		return wt, nil
 	}
+	label, err := agent.Detect(wt.Branch, wt.Path)
+	if err != nil {
+		return wt, err
+	}
+	wt.Agent = label
 	status, err := gitOutput(wt.Path, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
 	if err != nil {
 		return wt, err
