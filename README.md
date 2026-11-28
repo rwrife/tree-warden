@@ -55,6 +55,12 @@ tree-warden prune --dry-run
 # Remove old, clean, synchronized worktrees
 tree-warden prune
 
+# Archive branch bundles before removal (default: .treewarden-archives)
+tree-warden prune --archive
+
+# Choose an archive directory
+tree-warden prune --archive --archive-dir C:\Users\you\worktree-archives
+
 # Explicitly allow removal of dirty, unpushed, untracked, or locked worktrees
 tree-warden prune --force
 ```
@@ -76,6 +82,10 @@ Personas change commentary only, not status or scoring. Available voices are
 Pruning never removes the main worktree. It skips dirty, ahead-of-upstream, locked,
 and no-upstream worktrees unless `--force` is provided; worktrees behind upstream
 are always skipped. Use `--dry-run` to review the plan first.
+With `--archive`, unmerged branches are bundled before removal and a restore hint is
+printed. Branches already merged into the main worktree are removed without an
+archive. If archive creation fails, that worktree is kept. The default bundle folder
+is `.treewarden-archives` in the repository; `--archive-dir` selects another path.
 
 ## Install
 

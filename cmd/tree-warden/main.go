@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/rwrife/tree-warden/internal/archive"
 	"github.com/rwrife/tree-warden/internal/forest"
 	"github.com/rwrife/tree-warden/internal/git"
 	"github.com/rwrife/tree-warden/internal/model"
@@ -160,6 +161,8 @@ func runPruneArgs(args []string, dir string, out, errOut io.Writer) int {
 	flags.SetOutput(errOut)
 	dryRun := flags.Bool("dry-run", false, "show what would be removed without deleting anything")
 	force := flags.Bool("force", false, "allow removal of dirty, unpushed, untracked, or locked worktrees")
+	archiveWorktrees := flags.Bool("archive", false, "bundle each unmerged branch before removing its worktree")
+	archiveDir := flags.String("archive-dir", "", "directory for branch bundles (default .treewarden-archives in the repository)")
 	abandonDays := flags.Int("abandon-days", 30, "minimum days since the last commit")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -175,14 +178,25 @@ func runPruneArgs(args []string, dir string, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "abandon-days must be positive and cannot exceed %d\n", maxDays())
 		return 2
 	}
-	return runPrune(dir, *abandonDays, *force, *dryRun, out, errOut)
+	if *archiveDir != "" && !*archiveWorktrees {
+		fmt.Fprintln(errOut, "--archive-dir requires --archive")
+		return 2
+	}
+	return runPrune(dir, *abandonDays, *force, *dryRun, *archiveWorktrees, *archiveDir, out, errOut)
 }
 
-func runPrune(dir string, abandonDays int, force, dryRun bool, out, errOut io.Writer) int {
+func runPrune(dir string, abandonDays int, force, dryRun, archiveWorktrees bool, archiveDir string, out, errOut io.Writer) int {
 	worktrees, err := git.WorktreeList(dir)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
+	}
+	mainPath, mainHead := "", ""
+	for _, wt := range worktrees {
+		if wt.Main {
+			mainPath, mainHead = wt.Path, wt.Head
+			break
+		}
 	}
 	for i, wt := range worktrees {
 		worktrees[i], err = git.Enrich(wt)
@@ -219,6 +233,19 @@ func runPrune(dir string, abandonDays int, force, dryRun bool, out, errOut io.Wr
 	}
 	var failed bool
 	for _, candidate := range candidates {
+		if archiveWorktrees {
+			result, err := archive.Create(mainPath, candidate.Branch, mainHead, archiveDir, time.Now())
+			if err != nil {
+				fmt.Fprintf(errOut, "archive %q before removal: %v\n", candidate.Path, err)
+				failed = true
+				continue
+			}
+			if result.Skipped {
+				fmt.Fprintf(out, "Skipping archive for %q: branch is already merged into the main worktree.\n", candidate.Branch)
+			} else {
+				fmt.Fprintf(out, "Archived %q to %q. Restore with: git fetch %q %q, then git branch %q FETCH_HEAD.\n", candidate.Branch, result.Path, result.Path, "refs/heads/"+candidate.Branch, candidate.Branch)
+			}
+		}
 		if err := git.RemoveWorktree(dir, candidate.Path, force); err != nil {
 			fmt.Fprintf(errOut, "%v\n", err)
 			failed = true
