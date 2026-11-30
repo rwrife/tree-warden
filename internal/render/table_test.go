@@ -24,10 +24,11 @@ func TestTable(t *testing.T) {
 	if err := Table(&out, worktrees); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"PATH", "BRANCH", "HEAD", "STATUS", "VERDICT", "AHEAD", "BEHIND", "LAST COMMIT", "COMMENTARY", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "idling", "quiet here", "unknown", "Can't judge", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
+	for _, want := range []string{"PATH", "BRANCH", "AGENT", "HEAD", "STATUS", "VERDICT", "AHEAD", "BEHIND", "LAST COMMIT", "COMMENTARY", "FLAGS", `"/main repo"`, "main", "abc", "dirty", "idling", "quiet here", "unknown", "Can't judge", "2", "3", `"/line\nbreak"`, "detached,locked,prunable", "bare"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("table missing %q: %s", want, &out)
 		}
+
 	}
 	if lines := strings.Count(out.String(), "\n"); lines != 4 {
 		t.Fatalf("table has %d lines, want 4: %s", lines, &out)
@@ -62,6 +63,19 @@ func TestForestTableGroupsRepositoriesAndPrintsAggregateCounts(t *testing.T) {
 	for _, want := range []string{"Repository: " + strconv.Quote(one), "Repository: " + strconv.Quote(two), "Repositories: 2  Worktrees: 2  Abandoned: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("forest table missing %q: %s", want, &out)
+		}
+	}
+}
+
+func TestAgentTableGroupsKnownAndUnknownAgents(t *testing.T) {
+	var out bytes.Buffer
+	worktrees := []model.Worktree{{Path: "/codex", Agent: "codex"}, {Path: "/unknown", Agent: "unknown"}}
+	if err := AgentTable(&out, worktrees); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Agent: codex", "Agent: unknown", `"/codex"`, `"/unknown"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("agent table missing %q: %s", want, &out)
 		}
 	}
 }
