@@ -17,6 +17,7 @@ vendor/
 
 # Local config
 .treewarden.toml
+.treewarden-archives/
 
 # Local worktrees
 .worktrees/

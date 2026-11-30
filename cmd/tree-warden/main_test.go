@@ -27,6 +27,7 @@ func TestRun(t *testing.T) {
 		{"bad argument", []string{"unknown"}, 2, ""},
 		{"bad list argument", []string{"list", "--unknown"}, 2, ""},
 		{"bad prune argument", []string{"prune", "--unknown"}, 2, ""},
+		{"archive dir requires archive", []string{"prune", "--archive-dir", "archives"}, 2, ""},
 		{"bad scoring thresholds", []string{"list", "--idle-days", "30", "--abandon-days", "7"}, 2, ""},
 		{"overflow scoring threshold", []string{"list", "--idle-days", "7", "--abandon-days", "106752"}, 2, ""},
 		{"unknown list persona", []string{"list", "--persona", "unknown"}, 2, ""},
@@ -87,6 +88,109 @@ func TestRunPruneDryRunAndRemove(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Removing") {
 		t.Fatalf("prune did not report removal: %s", &out)
+	}
+}
+
+func TestRunPruneArchivesBeforeRemoval(t *testing.T) {
+	repo, linked := setupOldWorktreeForArchive(t)
+	archiveDir := filepath.Join(t.TempDir(), "recoveries")
+	var out, errOut bytes.Buffer
+	if code := runPruneArgs([]string{"--archive", "--archive-dir", archiveDir, "--force"}, repo, &out, &errOut); code != 0 {
+		t.Fatalf("prune exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "Archived \"feature/archive\"") || !strings.Contains(out.String(), "Restore with:") || !strings.Contains(out.String(), "Removing") {
+		t.Fatalf("prune omitted archive or restore output: %s", &out)
+	}
+	archives, err := filepath.Glob(filepath.Join(archiveDir, "*.bundle"))
+	if err != nil || len(archives) != 1 {
+		t.Fatalf("archive files = %q, %v; want one bundle", archives, err)
+	}
+	if output, err := exec.Command("git", "-C", repo, "bundle", "verify", archives[0]).CombinedOutput(); err != nil {
+		t.Fatalf("bundle verification failed: %v: %s", err, output)
+	}
+	if _, err := os.Stat(linked); !os.IsNotExist(err) {
+		t.Fatalf("prune left archived worktree in place: %v", err)
+	}
+}
+
+func TestRunPruneKeepsWorktreeWhenArchiveFails(t *testing.T) {
+	repo, linked := setupOldWorktreeForArchive(t)
+	archivePath := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(archivePath, []byte("file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"--archive", "--archive-dir", archivePath, "--force"}
+	if code := runPruneArgs(args, repo, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "archive") {
+		t.Fatalf("prune exited %d, error %q; want archive failure", code, errOut.String())
+	}
+	if _, err := os.Stat(linked); err != nil {
+		t.Fatalf("archive failure removed the worktree: %v", err)
+	}
+}
+
+func setupOldWorktreeForArchive(t *testing.T) (string, string) {
+	t.Helper()
+	repo := t.TempDir()
+	init := exec.Command("git", "-c", "init.defaultBranch=main", "init", "-q", repo)
+	if output, err := init.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	old := time.Now().Add(-40 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	commit := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+	commit.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
+	if output, err := commit.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v: %s", err, output)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	add := exec.Command("git", "-C", repo, "worktree", "add", "-qb", "feature/archive", linked)
+	if output, err := add.CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v: %s", err, output)
+	}
+	commit = exec.Command("git", "-C", linked, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "feature")
+	commit.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
+	if output, err := commit.CombinedOutput(); err != nil {
+		t.Fatalf("git feature commit: %v: %s", err, output)
+	}
+	return repo, linked
+}
+
+func TestRunPruneSkipsBundleForMergedBranch(t *testing.T) {
+	repo, linked := setupOldWorktreeForArchive(t)
+	merge := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "merge", "--no-ff", "feature/archive", "-m", "merge feature")
+	if output, err := merge.CombinedOutput(); err != nil {
+		t.Fatalf("git merge: %v: %s", err, output)
+	}
+	archiveDir := filepath.Join(t.TempDir(), "archives")
+	var out, errOut bytes.Buffer
+	args := []string{"--archive", "--archive-dir", archiveDir, "--force"}
+	if code := runPruneArgs(args, repo, &out, &errOut); code != 0 {
+		t.Fatalf("prune exited %d: %s", code, &errOut)
+	}
+	if !strings.Contains(out.String(), "Skipping archive") || !strings.Contains(out.String(), "Removing") {
+		t.Fatalf("merged branch handling missing: %s", &out)
+	}
+	if _, err := os.Stat(archiveDir); !os.IsNotExist(err) {
+		t.Fatalf("merged branch created an archive directory: %v", err)
+	}
+	if _, err := os.Stat(linked); !os.IsNotExist(err) {
+		t.Fatalf("merged worktree was not removed: %v", err)
+	}
+}
+
+func TestRunPruneArchiveDryRunHasNoSideEffects(t *testing.T) {
+	repo, linked := setupOldWorktreeForArchive(t)
+	archiveDir := filepath.Join(t.TempDir(), "archives")
+	var out, errOut bytes.Buffer
+	args := []string{"--archive", "--archive-dir", archiveDir, "--dry-run", "--force"}
+	if code := runPruneArgs(args, repo, &out, &errOut); code != 0 {
+		t.Fatalf("prune dry run exited %d: %s", code, &errOut)
+	}
+	if _, err := os.Stat(archiveDir); !os.IsNotExist(err) {
+		t.Fatalf("dry run created an archive directory: %v", err)
+	}
+	if _, err := os.Stat(linked); err != nil {
+		t.Fatalf("dry run removed worktree: %v", err)
 	}
 }
 
